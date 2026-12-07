@@ -14,6 +14,7 @@
   "noText": false,
   "noIcon": false,
   "fontSize": 15,
+  "iconSize": 15,
   "onPressed": "// run when press on this button\n",
   "onLongPress": "// run when long press on this button\n",
   "visible": true,
@@ -25,7 +26,7 @@
       "state": ""
     },
     "icon": {
-      "type": "String",
+      "type": "String|Icon",
       "regex": "^.*$",
       "state": "input"
     },
@@ -80,6 +81,11 @@
       "state": "input"
     },
     "fontSize": {
+      "type":  "Number",
+      "regex": "^\\d+(?:\\.\\d+)?$",
+      "state": "input"
+    },
+    "iconSize": {
       "type":  "Number",
       "regex": "^\\d+(?:\\.\\d+)?$",
       "state": "input"
