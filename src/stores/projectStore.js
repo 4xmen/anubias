@@ -108,7 +108,11 @@ const projectStore = {
             this.dispatch('ide/setMenuState', {name: 'CanRedo', state: false});
         },
         PUSH_UNDO_COMMAND(state, command) {
-            state.undoStack.push([command]);
+            if (Array.isArray(command)) {
+                state.undoStack.push(command);
+            }else{
+                state.undoStack.push([command]);
+            }
             this.dispatch('ide/setMenuState', {name: 'CanUndo', state: true});
         },
         PUSH_REDO_COMMAND(state, command) {
@@ -208,6 +212,7 @@ const projectStore = {
         },
         async undo({state, dispatch, commit, rootState}) {
             let commands = state.undoStack.pop();
+            // console.log('undo commands:',commands);
             let isGUIChange = false;
             commit("PUSH_REDO_COMMAND", commands);
             for (const command of commands) {
@@ -248,7 +253,7 @@ const projectStore = {
         },
         async redo({state, dispatch, commit, rootState}) {
             let commands = state.redoStack.pop();
-            // console.log(commands);
+            // console.log('redo commands',commands);
             let isGUIChange = false;
             commit("PUSH_UNDO_COMMAND", commands);
             for (const command of commands) {
@@ -558,6 +563,9 @@ const projectStore = {
 
         },
         async autoSave({state}) {
+
+            // TODO:  disable autosave manual, most remove
+            return false;
             if (state.isSave) {
                 return false;
             }
