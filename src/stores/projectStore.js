@@ -110,7 +110,7 @@ const projectStore = {
         PUSH_UNDO_COMMAND(state, command) {
             if (Array.isArray(command)) {
                 state.undoStack.push(command);
-            }else{
+            } else {
                 state.undoStack.push([command]);
             }
             this.dispatch('ide/setMenuState', {name: 'CanUndo', state: true});
@@ -118,10 +118,6 @@ const projectStore = {
         PUSH_REDO_COMMAND(state, command) {
             state.redoStack.push(command);
             this.dispatch('ide/setMenuState', {name: 'CanRedo', state: true});
-        },
-        PUSH_UNDO_COMMANDS(state, commands) {
-            state.undoStack.push(commands);
-            this.dispatch('ide/setMenuState', {name: 'CanUndo', state: true});
         },
         UPDATE_PAGES(state, pages) {
             state.project.pages = pages;
@@ -212,7 +208,7 @@ const projectStore = {
         },
         async undo({state, dispatch, commit, rootState}) {
             let commands = state.undoStack.pop();
-            // console.log('undo commands:',commands);
+            console.log('undo commands:', commands);
             let isGUIChange = false;
             commit("PUSH_REDO_COMMAND", commands);
             for (const command of commands) {
@@ -220,7 +216,7 @@ const projectStore = {
                     case 'ADD':
                         if (command.entity === "COMPONENT") {
                             // remove component
-                            dispatch('removeComponent', command.targetId);
+                            dispatch('pureRemoveComponent', command.targetId);
                         } else if (command.entity === "PAGE") {
                             // remove page
                         } else {
@@ -243,6 +239,15 @@ const projectStore = {
                             hash_id: undoInstance.hash,
                             payload: livePreviewPayload
                         });
+                        break;
+                    case "DELETE":
+                        if (command.entity === "COMPONENT") {
+                            dispatch("insertComponent",command);
+                        } else if (command.entity === "PAGE") {
+                            // add page
+                        } else {
+                            console.warn("Unknown command Entity", command.entity);
+                        }
                         break;
                     default:
                         console.error('Unknown action', command);
@@ -286,6 +291,15 @@ const projectStore = {
                             payload: livePreviewPayload
                         });
                         break;
+                    case "DELETE":
+                        if (command.entity === "COMPONENT") {
+                            dispatch("unInsertComponent",command);
+                        } else if (command.entity === "PAGE") {
+                            // add page
+                        } else {
+                            console.warn("Unknown command Entity", command.entity);
+                        }
+                        break;
                     default:
                         console.error('Unknown action', command);
                 }
@@ -309,25 +323,76 @@ const projectStore = {
         pushRedoCommand({commit}, command) {
             commit('PUSH_REDO_COMMAND', command);
         },
-        removeComponent({state, dispatch}, component_hash) {
+        removeComponent({state, dispatch, commit}, component_hash) {
+
             //find component hash index
             const {index, pageIndex, type} = state.hashmaps.findComponentFullIndexes(component_hash, state.project);
 
             if (index !== -1) {
-                // remove component from hashmap
-                state.hashmaps.removeComponent(component_hash);
 
-                state.project.pages[pageIndex].children[type].splice(index, 1);
+                try {
+                    const onRemoveComponent = state.project.pages[pageIndex].children[type].splice(index, 1)[0];
+                    // build undo command
+                    const undo_command = {
+                        id: generateCommandId(),
+                        entity: 'COMPONENT',
+                        action: 'DELETE',
+                        targetId: component_hash,
+                        payload: {
+                            parent: pageIndex,
+                            data: safeClone(onRemoveComponent),
+                            type,
+                            index,
+                        },
+                    }
+                    commit('PUSH_UNDO_COMMAND', undo_command);
+                    // remove component from hashmap
+                    state.hashmaps.removeComponent(component_hash);
+
+                } catch (e) {
+                    console.warn(e.message, ' commponent is invalid');
+                }
+            }
+            dispatch('updateLivePreview');
+        },
+        // without add undo command
+        pureRemoveComponent({state, dispatch, commit}, component_hash) {
+
+            //find component hash index
+            const {index, pageIndex, type} = state.hashmaps.findComponentFullIndexes(component_hash, state.project);
+
+            if (index !== -1) {
+
+                try {
+                    state.project.pages[pageIndex].children[type].splice(index, 1);
+                    // remove component from hashmap
+                    state.hashmaps.removeComponent(component_hash);
+
+                } catch (e) {
+                    console.warn(e.message, ' commponent is invalid');
+                }
             }
             dispatch('updateLivePreview');
         },
         restoreComponent({state, dispatch}, command) {
-            // // restore hashmap
+            //  restore hashmap
             state.hashmaps.restore(command.targetId);
-            // // restore component
+            //  restore component
             state.project.pages[state.hashmaps.findPageIndex(command.payload.parent)].children[command.payload.type].push(safeClone(command.payload.data));
             dispatch('updateLivePreview');
 
+        },
+        insertComponent({state, dispatch}, command) {
+            // restore hashmap
+            state.hashmaps.restore(command.targetId);
+            state.project.pages[command.payload.parent].children[command.payload.type].splice(command.payload.index, 0, safeClone(command.payload.data));
+            dispatch('updateLivePreview');
+        },
+        unInsertComponent({state, dispatch}, command) {
+            // remove component from hashmap
+            state.hashmaps.removeComponent(command.targetId);
+            state.project.pages[command.payload.parent].children[command.payload.type].splice(command.payload.index, 1);
+            dispatch('updateLivePreview');
         },
 
         async createProject({commit, dispatch, state}, project) {
@@ -674,7 +739,7 @@ const projectStore = {
         async updateAppDesign({state}) {
             let payload = {
                 type: "UPDATE_DESIGN",
-                data:{
+                data: {
                     isDark: state.project.isDark,
                     isRTL: state.project.isRTL,
                     color: state.project.appColor,
@@ -682,7 +747,7 @@ const projectStore = {
                     country: state.project.country,
                 }
             }
-            await invoke("broadcast_to_clients", { payload: JSON.stringify(payload) });
+            await invoke("broadcast_to_clients", {payload: JSON.stringify(payload)});
         },
         async updateLivePreview({state, rootState}) {
 
@@ -708,22 +773,22 @@ const projectStore = {
         //                      PipeLine
         // ---------------------------------------------------------
         async runProject({state, dispatch}) {
-            dispatch('ide/addLog','Initialize project...',{root: true});
+            dispatch('ide/addLog', 'Initialize project...', {root: true});
             if (state.projectFile === '') {
                 toast.warning("You need save project to run");
                 return;
             }
             let projectRoot = state.projectFile.replace(/\.[^/.]+$/, '') + '_source';
             try {
-                const payload ={
+                const payload = {
                     projectRoot,
                     oldAppId: "com.example.mynewproject.anubias",
                     newAppId: state.project.packageName,
                 }
-                await invoke('initial_project_and_change_application_id',payload);
-                dispatch('ide/addLog','Initialize project success...',{root: true});
-            } catch(e) {
-                dispatch('ide/addLog','Initialize Error:' + e.message ,{root: true});
+                await invoke('initial_project_and_change_application_id', payload);
+                dispatch('ide/addLog', 'Initialize project success...', {root: true});
+            } catch (e) {
+                dispatch('ide/addLog', 'Initialize Error:' + e.message, {root: true});
             }
 
         },
